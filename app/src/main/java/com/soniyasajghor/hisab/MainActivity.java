@@ -1,33 +1,31 @@
 package com.soniyasajghor.hisab;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.DatePickerDialog;
 import android.os.Bundle;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.view.Gravity;
 import android.widget.*;
-import android.text.InputType;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.text.SimpleDateFormat;
-import java.util.Date;
-import java.util.Locale;
+import java.util.*;
 
 public class MainActivity extends Activity {
 
     LinearLayout root, list;
-    TextView totals;
+    TextView totals, selectedDateText;
     EditText productName, buyPrice, sellPrice;
     EditText serviceName, servicePrice;
 
-    double totalBuy = 0, totalSales = 0, totalProfit = 0;
-    int count = 0;
-
-    JSONArray records = new JSONArray();
+    JSONArray records;
     android.content.SharedPreferences prefs;
 
+    String selectedDate;
+
     int pink = Color.rgb(230, 70, 140);
-    int gold = Color.rgb(190, 145, 45);
 
     @Override
     protected void onCreate(Bundle b) {
@@ -35,6 +33,7 @@ public class MainActivity extends Activity {
 
         prefs = getSharedPreferences("hisab", MODE_PRIVATE);
         loadRecords();
+        selectedDate = today();
 
         ScrollView scroll = new ScrollView(this);
         root = new LinearLayout(this);
@@ -42,7 +41,6 @@ public class MainActivity extends Activity {
         root.setPadding(18, 18, 18, 25);
         root.setBackgroundColor(Color.rgb(255, 245, 250));
         scroll.addView(root);
-
         setContentView(scroll);
 
         TextView title = new TextView(this);
@@ -54,12 +52,19 @@ public class MainActivity extends Activity {
         title.setPadding(5, 20, 5, 20);
         root.addView(title);
 
-        TextView date = new TextView(this);
-        date.setText("তারিখ: " +
-            new SimpleDateFormat("dd-MM-yyyy", Locale.getDefault()).format(new Date()));
-        date.setTextSize(17);
-        date.setGravity(Gravity.CENTER);
-        root.addView(date);
+        selectedDateText = new TextView(this);
+        selectedDateText.setTextSize(18);
+        selectedDateText.setGravity(Gravity.CENTER);
+        selectedDateText.setTextColor(Color.DKGRAY);
+        root.addView(selectedDateText);
+
+        Button dateButton = button("📅 তারিখ নির্বাচন করুন");
+        root.addView(dateButton);
+        dateButton.setOnClickListener(v -> chooseDate());
+
+        Button historyButton = button("📖 আগের দিনের হিসাব দেখুন");
+        root.addView(historyButton);
+        historyButton.setOnClickListener(v -> showHistory());
 
         heading("📦 পণ্য বিক্রির হিসাব");
 
@@ -69,35 +74,107 @@ public class MainActivity extends Activity {
 
         Button addProduct = button("পণ্য যোগ করুন");
         root.addView(addProduct);
-
         addProduct.setOnClickListener(v -> addProduct());
 
         heading("💄 সার্ভিসের হিসাব");
 
-        serviceName = input("সার্ভিসের নাম (যেমন: ফেসিয়াল)");
+        serviceName = input("সার্ভিসের নাম");
         servicePrice = input("সার্ভিসের মূল্য");
 
         Button addService = button("সার্ভিস যোগ করুন");
         root.addView(addService);
-
         addService.setOnClickListener(v -> addService());
 
-        heading("📊 আজকের মোট হিসাব");
+        heading("📊 নির্বাচিত দিনের মোট হিসাব");
 
         totals = new TextView(this);
         totals.setTextSize(17);
-        totals.setTextColor(Color.rgb(70, 50, 60));
+        totals.setTextColor(Color.DKGRAY);
         totals.setPadding(12, 15, 12, 15);
         totals.setBackgroundColor(Color.WHITE);
         root.addView(totals);
 
-        heading("🧾 বিক্রির তালিকা");
+        heading("🧾 এই দিনের বিক্রির তালিকা");
 
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         root.addView(list);
 
         refresh();
+    }
+
+    String today() {
+        return new SimpleDateFormat(
+            "yyyy-MM-dd", Locale.getDefault()).format(new Date());
+    }
+
+    String displayDate(String date) {
+        try {
+            Date d = new SimpleDateFormat(
+                "yyyy-MM-dd", Locale.getDefault()).parse(date);
+
+            return new SimpleDateFormat(
+                "dd-MM-yyyy", Locale.getDefault()).format(d);
+        } catch (Exception e) {
+            return date;
+        }
+    }
+
+    void chooseDate() {
+        Calendar c = Calendar.getInstance();
+
+        try {
+            c.setTime(new SimpleDateFormat(
+                "yyyy-MM-dd", Locale.getDefault()).parse(selectedDate));
+        } catch (Exception ignored) {}
+
+        DatePickerDialog dialog = new DatePickerDialog(
+            this,
+            (view, year, month, day) -> {
+                Calendar chosen = Calendar.getInstance();
+                chosen.set(year, month, day);
+                selectedDate = new SimpleDateFormat(
+                    "yyyy-MM-dd", Locale.getDefault())
+                    .format(chosen.getTime());
+                refresh();
+            },
+            c.get(Calendar.YEAR),
+            c.get(Calendar.MONTH),
+            c.get(Calendar.DAY_OF_MONTH)
+        );
+
+        dialog.show();
+    }
+
+    void showHistory() {
+        TreeSet<String> dates = new TreeSet<>(
+            Collections.reverseOrder());
+
+        for (int i = 0; i < records.length(); i++) {
+            try {
+                dates.add(records.getJSONObject(i).getString("date"));
+            } catch (Exception ignored) {}
+        }
+
+        if (dates.isEmpty()) {
+            toast("এখনো কোনো হিসাব জমা হয়নি");
+            return;
+        }
+
+        String[] options = dates.toArray(new String[0]);
+
+        for (int i = 0; i < options.length; i++) {
+            options[i] = displayDate(options[i]);
+        }
+
+        new AlertDialog.Builder(this)
+            .setTitle("📖 আগের দিনের হিসাব")
+            .setItems(options, (dialog, which) -> {
+                selectedDate = new ArrayList<>(dates).get(which);
+                refresh();
+            })
+            .setNegativeButton("বন্ধ", null)
+            .show();
     }
 
     void heading(String text) {
@@ -115,6 +192,7 @@ public class MainActivity extends Activity {
         e.setHint(hint);
         e.setTextSize(16);
         e.setSingleLine(true);
+        e.setInputType(8194);
         e.setPadding(12, 8, 12, 8);
         e.setBackgroundColor(Color.WHITE);
         root.addView(e);
@@ -134,15 +212,16 @@ public class MainActivity extends Activity {
         String name = productName.getText().toString().trim();
 
         try {
-            double buy = Double.parseDouble(buyPrice.getText().toString());
-            double sell = Double.parseDouble(sellPrice.getText().toString());
+            double buy = Double.parseDouble(
+                buyPrice.getText().toString());
+            double sell = Double.parseDouble(
+                sellPrice.getText().toString());
 
-            if (name.isEmpty() || buy < 0 || sell < 0) {
+            if (name.isEmpty() || buy < 0 || sell < 0)
                 throw new Exception();
-            }
 
             JSONObject item = new JSONObject();
-            item.put("date", today());
+            item.put("date", selectedDate);
             item.put("name", name);
             item.put("buy", buy);
             item.put("sale", sell);
@@ -160,7 +239,7 @@ public class MainActivity extends Activity {
             toast("পণ্য যোগ হয়েছে");
 
         } catch (Exception e) {
-            toast("পণ্যের নাম ও সঠিক দাম লিখুন");
+            toast("নাম ও সঠিক দাম লিখুন");
         }
     }
 
@@ -171,12 +250,11 @@ public class MainActivity extends Activity {
             double price = Double.parseDouble(
                 servicePrice.getText().toString());
 
-            if (name.isEmpty() || price < 0) {
+            if (name.isEmpty() || price < 0)
                 throw new Exception();
-            }
 
             JSONObject item = new JSONObject();
-            item.put("date", today());
+            item.put("date", selectedDate);
             item.put("name", name);
             item.put("buy", 0);
             item.put("sale", price);
@@ -193,13 +271,8 @@ public class MainActivity extends Activity {
             toast("সার্ভিস যোগ হয়েছে");
 
         } catch (Exception e) {
-            toast("সার্ভিসের নাম ও সঠিক মূল্য লিখুন");
+            toast("সার্ভিসের নাম ও মূল্য লিখুন");
         }
-    }
-
-    String today() {
-        return new SimpleDateFormat(
-            "yyyy-MM-dd", Locale.getDefault()).format(new Date());
     }
 
     void loadRecords() {
@@ -212,14 +285,18 @@ public class MainActivity extends Activity {
     }
 
     void saveRecords() {
-        prefs.edit().putString("records", records.toString()).apply();
+        prefs.edit().putString(
+            "records", records.toString()).apply();
     }
 
     void refresh() {
-        totalBuy = 0;
-        totalSales = 0;
-        totalProfit = 0;
-        count = 0;
+        selectedDateText.setText(
+            "📅 তারিখ: " + displayDate(selectedDate));
+
+        double totalBuy = 0;
+        double totalSales = 0;
+        double totalProfit = 0;
+        int count = 0;
 
         list.removeAllViews();
 
@@ -227,7 +304,8 @@ public class MainActivity extends Activity {
             try {
                 JSONObject item = records.getJSONObject(i);
 
-                if (!today().equals(item.getString("date"))) continue;
+                if (!selectedDate.equals(item.getString("date")))
+                    continue;
 
                 totalBuy += item.getDouble("buy");
                 totalSales += item.getDouble("sale");
@@ -237,8 +315,13 @@ public class MainActivity extends Activity {
                 TextView row = new TextView(this);
                 row.setText(
                     item.getString("name") +
-                    "\nবিক্রি: ৳" + item.getDouble("sale") +
-                    " | লাভ: ৳" + item.getDouble("profit"));
+                    "\nধরন: " +
+                    (item.getString("type").equals("service")
+                        ? "সার্ভিস" : "পণ্য") +
+                    "\nকেনা: ৳" + item.getDouble("buy") +
+                    " | বিক্রি: ৳" + item.getDouble("sale") +
+                    "\nলাভ: ৳" + item.getDouble("profit"));
+
                 row.setTextSize(16);
                 row.setPadding(12, 12, 12, 12);
                 row.setBackgroundColor(Color.WHITE);
@@ -251,10 +334,13 @@ public class MainActivity extends Activity {
             "মোট পণ্য কেনা: ৳" + totalBuy +
             "\nমোট বিক্রি: ৳" + totalSales +
             "\nমোট লাভ/আয়: ৳" + totalProfit +
-            "\nমোট বিক্রি ও সার্ভিস: " + count + "টি");
+            "\nমোট পণ্য ও সার্ভিস: " + count + "টি"
+        );
     }
 
     void toast(String message) {
-        Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+        Toast.makeText(
+            this, message, Toast.LENGTH_SHORT).show();
     }
 }
+
